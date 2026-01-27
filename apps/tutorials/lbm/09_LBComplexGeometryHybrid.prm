@@ -1,0 +1,57 @@
+Parameters 
+{
+	omega           1.6;
+	initialVelocity < 0.1, 0, 0 >;
+	timesteps       10000;
+	vel_inflow      0.15;
+
+	remainingTimeLoggerFrequency 3; // in seconds
+}
+
+DomainSetup
+{
+   meshFile         cube.obj; 
+   numLevels        0;
+   domainScaling    <  40,  30,  10 >;
+   dx               0.25;
+   cellsPerBlock    < 16, 16, 16 >;
+   periodic         <  0,  0,  1 >;
+}
+
+Boundaries 
+{
+	// These parameters are needed for traditional boundary handling initialization
+	// but are not used since mesh boundaries are NoSlip from color mapping
+	velocity0 < 0, 0, 0 >;
+	velocity1 < 0, 0, 0 >;
+	pressure0 1.0;
+	pressure1 1.0;
+}
+
+StabilityChecker
+{
+   checkFrequency 100;
+   streamOutput   false;
+   vtkOutput      true;
+}
+
+VTK 
+{
+   fluid_field
+   {
+      writeFrequency 50;
+      ghostLayers    1;
+   }
+   
+   flag_field
+   {
+      writeFrequency 10;
+      ghostLayers    1;
+   }
+   
+   domain_decomposition
+   {
+      writeFrequency 10000000;
+      outputDomainDecomposition true;
+   }
+}

@@ -56,7 +56,7 @@ namespace walberla
 uint_t numGhostLayers = uint_t(1);
 
 //! [typedefs]
-using LatticeModel_T         = lbm::D3Q27< lbm::collision_model::SRT >;
+using LatticeModel_T         = lbm::D2Q9< lbm::collision_model::SRT >;
 using Stencil_T              = LatticeModel_T::Stencil;
 using CommunicationStencil_T = LatticeModel_T::CommunicationStencil;
 //! [typedefs]

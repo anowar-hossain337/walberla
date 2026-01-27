@@ -1,0 +1,65 @@
+Parameters 
+{
+	omega           1.4;
+	initialVelocity < 0.1, 0, 0 >;
+	timesteps       5000;
+	remainingTimeLoggerFrequency 3; // in seconds
+}
+
+DomainSetup
+{
+   meshFile         1M_Cylinder.obj; 
+   domainScaling    <  40,  30,  1 >;
+   dx               0.025;
+   cellsPerBlock    < 16, 16, 1 >;
+   periodic         <  0,  0,  1 >;
+}
+
+BoundaryConditions
+{
+	inflowVelocity  < 0.1, 0, 0 >;
+	outflowPressure 1.0;
+	
+	Border { direction W;    walldistance -1;  Velocity0 {} }
+	Border { direction E;    walldistance -1;  Pressure1 {} }
+	Border { direction S,N;  walldistance -1;  NoSlip    {} }
+}
+
+DomainBoundaries
+{
+	// Direction of inflow boundary: W (West/left), E (East/right), S (South/bottom), N (North/top)
+	inflowDirection  W;
+	
+	// Direction of outflow boundary: W, E, S, N
+	outflowDirection E;
+}
+
+VTK 
+{
+   fluid_field
+   {
+      writeFrequency 50;
+      ghostLayers    1;
+      
+      writers {
+         Velocity;
+         Density;
+      }
+   }
+   
+   flag_field
+   {
+      writeFrequency 10000000; // write only once
+      ghostLayers    1;
+      
+      writers {
+         FlagField;
+      }
+   }
+   
+   domain_decomposition
+   {
+      writeFrequency 10000000; // write only once
+      outputDomainDecomposition true;
+   }
+}

@@ -1,0 +1,47 @@
+Parameters 
+{
+	omega           1.6;
+	initialVelocity < 0.1, 0, 0 >;
+	timesteps       1000;
+	vel_inflow      0.15;
+
+	remainingTimeLoggerFrequency 3; // in seconds
+}
+
+DomainSetup
+{
+   meshFile         1M_Cylinder.obj; 
+   numLevels        0;
+   domainScaling    <  40,  30,  30 >;
+   dx               0.025;
+   cellsPerBlock    < 16, 16, 16 >;
+   periodic         <  0,  0,  1 >;
+}
+
+StabilityChecker
+{
+   checkFrequency 100;
+   streamOutput   false;
+   vtkOutput      true;
+}
+
+VTK 
+{
+   fluid_field
+   {
+      writeFrequency 50;
+      ghostLayers    1;
+   }
+   
+   flag_field
+   {
+      writeFrequency 10000000;
+      ghostLayers    1;
+   }
+   
+   domain_decomposition
+   {
+      writeFrequency 10000000;
+      outputDomainDecomposition true;
+   }
+}

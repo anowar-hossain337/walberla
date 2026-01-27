@@ -1,0 +1,85 @@
+Parameters
+{
+	omega           1.8;
+	initialVelocity < 0.0, 0, 0 >;
+	timesteps       5000;
+
+	remainingTimeLoggerFrequency 3; // in seconds
+}
+
+DomainSetup
+{
+	blocks        < 1, 1, 1 >;        // Number of blocks
+	cellsPerBlock < 80, 80, 1 >;      // Cells per block
+	periodic      < 0, 0, 1 >;        // Periodicity flags
+}
+
+MeshSetup
+{
+	meshFile      1M_Cylinder.obj;    // Path to mesh file (OBJ format)
+}
+
+Boundaries
+{
+	wallType        NoSlip;             // Wall type: `NoSlip` or `FreeSlip`
+	inflowType      SimpleUBB;          // Inflow type: `SimpleUBB`, `UBB`, `DynamicUBB`, or `ParserUBB`
+	outflowType     SimplePressure;     // Outflow type: `SimplePressure`, `Pressure`, `Outlet`, or `SimplePAB`
+
+	inflowVelocity  < 0.1, 0, 0 >;      // Velocity at inflow boundary
+	outflowPressure 1.0;                // Pressure/density at outflow boundary
+
+	period          125;                // Period for DynamicUBB (number of timesteps per period)
+
+	// Parser configuration for ParserUBB (optional, only if inflowType = ParserUBB)
+	Parser {
+		x       0.1 * 4 / 80 / 80 * y * (80 - y) * 0.5 * (1 - cos(2 * 3.1415926538 * t / 150));
+		y       0;
+		z       0;
+	}
+}
+
+StabilityChecker
+{
+	checkFrequency 100;
+	streamOutput   false;
+	vtkOutput      true;
+}
+
+VTK
+{
+	// for parameter documentation see src/vtk/Initialization.cpp
+	fluid_field
+	{
+		writeFrequency 100;
+		ghostLayers    1;
+
+		before_functions {
+			PDFGhostLayerSync;
+		}
+
+		inclusion_filters {
+			DomainFilter;
+		}
+
+		writers {
+			Velocity;
+			Density;
+		}
+	}
+
+	flag_field
+	{
+		writeFrequency 10000000; // write only once for verification
+		ghostLayers    1;
+
+		writers {
+			FlagField;
+		}
+	}
+
+	domain_decomposition
+	{
+		writeFrequency 10000000; // write only once
+		outputDomainDecomposition true;
+	}
+}

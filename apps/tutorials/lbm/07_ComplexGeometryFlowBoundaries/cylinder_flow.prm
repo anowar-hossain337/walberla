@@ -1,0 +1,142 @@
+// ============================================================================
+// Cylinder Flow Simulation - Configuration File
+// ============================================================================
+// Boundary Conditions:
+//   - Inlet (W):     Uniform velocity in x-direction (UBB)
+//   - Outlet (E):    Zero gradient + pressure (Neumann)
+//   - Top/Bottom:    Free-slip (FreeSlip)
+//   - Lateral (Z):   Periodic
+//   - Cylinder:      No-slip (NoSlip, from mesh)
+// ============================================================================
+
+Parameters 
+{
+   omega                        1.4;    // Relaxation parameter (viscosity)
+   initialVelocity              < 0, 0, 0 >;
+   timesteps                    10000;
+   remainingTimeLoggerFrequency 3;      // in seconds
+}
+
+DomainSetup
+{
+   meshFile         1M_Cylinder.obj;   // Path to your cylinder mesh
+   domainScaling    < 20, 20, 1 >;        // Scale domain around mesh
+   dx               0.05;                // Grid spacing (resolution)
+   cellsPerBlock    < 16, 16, 1 >;     // Cells per block
+   periodic         < 0, 0, 1 >;        // X=no, Y=no, Z=yes (lateral periodic)
+}
+
+BoundaryConditions
+{
+   // Inlet velocity (uniform flow in x-direction)
+   inflowVelocityX  0.1;
+   inflowVelocityY  0.0;
+   inflowVelocityZ  0.0;
+   
+   // Outlet pressure (Neumann BC with reference pressure)
+   outflowPressure  1.0;
+   
+   // Domain boundaries (handled by geometry::initBoundaryHandling)
+   Border { direction W;    walldistance -1;  flag UBB;      }  // Inlet
+   Border { direction E;    walldistance -1;  flag Outflow;  }  // Outlet
+   Border { direction N,S;  walldistance -1;  flag FreeSlip; }  // Top/Bottom slip walls
+   
+   // Note: Lateral (Z) boundaries are periodic (set above)
+   // Note: Cylinder surface (NoSlip) is handled by mesh distance octree
+}
+
+VTK 
+{
+   fluid_field
+   {
+      writeFrequency 100;
+      ghostLayers    1;
+      
+      writers {
+         Velocity;
+         Density;
+      }
+   }
+   
+   flag_field
+   {
+      writeFrequency 10000000;  // write only once
+      ghostLayers    1;
+      
+      writers {
+         FlagField;
+      }
+   }
+   
+   domain_decomposition
+   {
+      writeFrequency 10000000;  // write only once
+      outputDomainDecomposition true;
+   }
+}
+
+// ============================================================================
+// DETAILED BOUNDARY CONDITION SUMMARY
+// ============================================================================
+//
+// INLET BOUNDARY (West, X = x_min):
+//   - Type: UBB (Velocity Bounce Back)
+//   - Boundary Type: Dirichlet (velocity specified)
+//   - Condition: Uniform velocity U = (0.1, 0, 0) m/s
+//   - Physical meaning: Constant fluid flowing into domain from left
+//
+// OUTLET BOUNDARY (East, X = x_max):
+//   - Type: SimpleExtrapolationOutflow
+//   - Boundary Type: Neumann (zero normal gradient)
+//   - Condition: ∂u/∂x = 0 (zero gradient)
+//   - Pressure: p = 1.0 (reference/atmospheric)
+//   - Physical meaning: Fluid exits smoothly, no backpressure
+//
+// TOP/BOTTOM BOUNDARIES (North/South, Y-direction):
+//   - Type: FreeSlip
+//   - Boundary Type: Mixed (free-slip)
+//   - Condition: u_tangent ≠ 0, u_normal = 0, τ = 0
+//   - Physical meaning: Fluid can slide along wall with no friction
+//   - Note: This is different from no-slip (u = 0)
+//
+// LATERAL BOUNDARIES (Front/Back, Z-direction):
+//   - Type: Periodic
+//   - Boundary Type: Periodic
+//   - Condition: u(z=0) = u(z=L_z) [periodic wrapping]
+//   - Physical meaning: Left and right sides are connected
+//   - Note: Set via periodic parameter, automatic handling
+//
+// OBSTACLE SURFACE (Cylinder):
+//   - Type: NoSlip
+//   - Boundary Type: Dirichlet (velocity = 0)
+//   - Condition: u = 0 on obstacle surface
+//   - Physical meaning: Fluid velocity is zero at cylinder
+//   - Implementation: Lambda function detects cells inside mesh
+//
+// ============================================================================
+// REYNOLDS NUMBER (typical for Re = 40 cylinder):
+//   - Re = U * D / ν
+//   - U ≈ 0.1 (inlet velocity)
+//   - D ≈ diameter of cylinder (check your mesh)
+//   - ν = (1/3) * (1/omega - 0.5) * dx² / timestep
+//
+// FLOW REGIME EXPECTED:
+//   - Re < 1: Stokes flow (creeping flow)
+//   - 1 < Re < 40: Steady, symmetric
+//   - 40 < Re < 150: Laminar oscillatory (vortex shedding)
+//   - Re > 150: Complex, 3D behavior
+//
+// ============================================================================
+// TIPS FOR YOUR SIMULATION:
+//   1. Start with omega = 1.4 (moderate viscosity)
+//   2. Monitor that velocity stays reasonable
+//   3. If unstable: decrease omega (increase viscosity)
+//   4. If too viscous: increase omega (decrease viscosity)
+//   5. Check VTK output periodically to verify flow patterns
+//
+// ADJUSTING PARAMETERS:
+//   - To increase Re: increase inflowVelocityX
+//   - To decrease Re: decrease inflowVelocityX
+//   - To change resolution: adjust dx (smaller dx = finer grid)
+//   - To change stability: adjust omega (lower = more stable)
+// ============================================================================

@@ -9,14 +9,20 @@ from math import prod
 default_boundary_conditions = {'Border': [
                                     {'direction': 'W', 'flag': 'UBB'},
                                     {'direction': 'E', 'flag': 'Outflow'},
-                                    {'direction': 'S', 'flag': 'NoSlip'},
+                                    {'direction': 'S', 'flag': 'FreeSlip'},
                                     {'direction': 'N', 'flag': 'FreeSlip'},
                                ]}
 
+# Mesh path is resolved relative to the directory you launch the executable from.
+# If you run from: walberla/walberla/build/debug/apps/tutorials/codegen
+# then meshes stored in: walberla/walberla/build/debug/apps/tutorials/codegen/Meshes
+# can be referenced like: "Meshes/<file>.obj"
+DEFAULT_MESH_PATH = str("Meshes/1M_Cylinder.obj")
+
 class Scenario:
-    def __init__(self, simTime=100, uLB=0.02, velocity_SI=1, viscosity_SI=1.562e-5, Href_SI=0.2,
+    def __init__(self, simTime=100, uLB=0.1, velocity_SI=2.5, viscosity_SI=0.00625, Href_SI=1,
                  boundary_conditions=None, domainScaling=(3, 1, 1), cells_per_block=(256, 64, 64), 
-                 periodic=(0, 0, 1), dx_SI=0.1, meshFile=str("bunny.obj"), cuda_blocks=(64, 1, 1),
+                 periodic=(0, 0, 1), dx_SI=0.001, meshFile=DEFAULT_MESH_PATH, cuda_blocks=(64, 1, 1),
                  cuda_enabled_mpi=False, inner_outer_split=(1, 1, 1), vtk_write_frequency=0, 
                  vtk_output_str=str("Fluid"), vtk_flag_output_str=str("Flags"), 
                  remaining_time_logger_frequency=-1):
@@ -27,7 +33,7 @@ class Scenario:
         self.velocity_SI  = velocity_SI
         self.viscosity_SI = viscosity_SI
 
-        self.Href_SI = Href_SI              # Reference height of bunny mm
+        self.Href_SI = Href_SI              # Reference height of 1M_Cylinder mm
 
         self.boundary_conditions = boundary_conditions if boundary_conditions else default_boundary_conditions
 
@@ -91,8 +97,8 @@ class Scenario:
 
 def run():
     # BC options are: NoSlip, NoSlipQBB, ObjNoSlipQBB, FreeSlip, UBB, Outflow (defined for east boundary only)
-    border_bc_dir = {'Border': [    {'direction': 'N', 'flag': 'NoSlipQBB'},
-                                    {'direction': 'S', 'flag': 'NoSlipQBB'},
+    border_bc_dir = {'Border': [    {'direction': 'N', 'flag': 'FreeSlip'},
+                                    {'direction': 'S', 'flag': 'FreeSlip'},
                                     {'direction': 'W', 'flag': 'UBB'},
                                     {'direction': 'E', 'flag': 'Outflow'},
                                 ],
@@ -108,16 +114,16 @@ def run():
         boundary_conditions = border_bc_dir.copy()
         boundary_conditions['ObjectBC'] = object_bc
 
-        scenario = Scenario(    simTime=100,
-                                uLB=0.08,
+        scenario = Scenario(    simTime=600,
+                                uLB=0.1,
                                 boundary_conditions=boundary_conditions,
-                                cells_per_block=(128, 32, 32),
-                                dx_SI=0.03, 
-                                meshFile=str("cube.obj"),
+                                cells_per_block=(1000, 500, 1),
+                                dx_SI=0.001, 
+                                meshFile=DEFAULT_MESH_PATH,
                                 domainScaling=(6, 2, 2),
                                 periodic=(0, 0, 1), 
                                 cuda_enabled_mpi=False,
-                                vtk_write_frequency=1000,
+                                vtk_write_frequency=500,
                                 vtk_output_str=f"Fluid_{object_bc['flag']}",
                                 vtk_flag_output_str=f"Flags_{object_bc['flag']}",
                                 remaining_time_logger_frequency=5

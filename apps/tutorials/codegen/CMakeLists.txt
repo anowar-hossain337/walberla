@@ -50,6 +50,7 @@ if( WALBERLA_BUILD_WITH_CODEGEN )
         # Links obj files in PROJECT_ROOT_DIR/geometry to build dir.
         waLBerla_link_geometry_to_builddir(cube.obj)
         waLBerla_link_geometry_to_builddir(bunny.obj)
+        waLBerla_link_geometry_to_builddir(1M_Cylinder.obj)
         
         waLBerla_link_files_to_builddir( "04_LBComplexGeometryConfig.py" )
 

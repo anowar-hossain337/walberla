@@ -1,0 +1,25 @@
+DomainSetup
+{
+    blocks < 4, 4, 4 >;
+    cellsPerBlock < 50, 50, 50 >;
+    periodic < 0, 0, 0 >;
+}
+
+Parameters
+{
+    re              100000;
+    u_max           0.1;
+    timesteps       5001;
+    
+    // Mesh geometry parameters
+    meshFile        1M_Cylinder.obj;
+    meshScale       20.0;
+    meshCenterX     0.25;
+    meshCenterY     0.5;
+    meshCenterZ     0.5;
+}
+
+Output
+{
+    vtkWriteFrequency   500;
+}

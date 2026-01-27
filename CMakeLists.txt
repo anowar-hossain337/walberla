@@ -548,32 +548,37 @@ endif()
 ##
 ############################################################################################################################
 
-if( WALBERLA_BUILD_WITH_OPENMESH )
 
-    if ( DEFINED WALBERLA_OPENMESH_SOURCE_DIR )
-        message(STATUS "Using local OpenMesh from: ${WALBERLA_OPENMESH_SOURCE_DIR}")
-        FetchContent_Declare(
+if(WALBERLA_BUILD_WITH_OPENMESH)
+    find_package(OpenMesh QUIET)
+    if(OpenMesh_FOUND)
+        message(STATUS "Found system OpenMesh: ${OpenMesh_DIR}")
+        # Use system OpenMesh, nothing else needed
+    else()
+        if(DEFINED WALBERLA_OPENMESH_SOURCE_DIR)
+            message(STATUS "Using local OpenMesh from: ${WALBERLA_OPENMESH_SOURCE_DIR}")
+            FetchContent_Declare(
                 OpenMesh
                 SOURCE_DIR ${WALBERLA_OPENMESH_SOURCE_DIR}
                 EXCLUDE_FROM_ALL
                 SYSTEM
-        )
-    else()
-        message(STATUS "Fetching OpenMesh from GitLab")
-        FetchContent_Declare(
+            )
+        else()
+            message(STATUS "Fetching OpenMesh from GitLab")
+            FetchContent_Declare(
                 OpenMesh
                 GIT_REPOSITORY https://gitlab.vci.rwth-aachen.de:9000/OpenMesh/OpenMesh.git
                 GIT_TAG        OpenMesh-11.0
                 EXCLUDE_FROM_ALL
                 SYSTEM
-        )
+            )
+        endif()
+        set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS 1 CACHE INTERNAL "Suppress dev warnings")
+        FetchContent_MakeAvailable(OpenMesh)
+        set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS 0 CACHE INTERNAL "Suppress dev warnings")
+        target_compile_options(OpenMeshCore PRIVATE -w)
+        target_compile_options(OpenMeshTools PRIVATE -w)
     endif()
-
-    set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS 1 CACHE INTERNAL "Suppress dev warnings")
-    FetchContent_MakeAvailable(OpenMesh)
-    set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS 0 CACHE INTERNAL "Suppress dev warnings")
-    target_compile_options(OpenMeshCore PRIVATE -w)
-    target_compile_options(OpenMeshTools PRIVATE -w)
 endif()
 
 ############################################################################################################################

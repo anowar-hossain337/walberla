@@ -398,7 +398,10 @@ int main(int argc, char** argv)
 
       auto aabb = computeAABB(*mesh);
       aabb.scale(domainScaling);
-      aabb.setCenter(aabb.center() + 0.2 * Vector3< real_t >(aabb.xSize(), 0, 0));
+      // Shift mesh position: (x_shift, y_shift, z_shift) in lattice units
+      // Default: 0.2 * xSize shift in X direction
+      // Modify the vector below to change position
+      aabb.setCenter(aabb.center() + Vector3< real_t >(0.2 * aabb.xSize(), 0, 0));
 
       /*------------------------------------------------------------------------------------------------------
       *-------------------------------------------CREATE BLOCK FOREST-----------------------------------------

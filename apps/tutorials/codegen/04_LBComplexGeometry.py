@@ -16,7 +16,7 @@ from pystencils.typing import TypedSymbol
 
 with CodeGeneration() as ctx:
     data_type = "float64" if ctx.double_accuracy else "float32"
-    stencil = LBStencil(Stencil.D3Q27)
+    stencil = LBStencil(Stencil.D2Q9)
     omega = sp.Symbol('omega')
 
     if ctx.gpu:
@@ -58,11 +58,11 @@ with CodeGeneration() as ctx:
     #      Method Setup
     #   ==================
     lbm_config = LBMConfig(stencil=stencil,
-                           method=Method.CUMULANT,
-                           galilean_correction=True,
-                           zero_centered=True,
+                           method=Method.SRT,
+                           #galilean_correction=True,
+                           #zero_centered=True,
                            relaxation_rate=omega,
-                           fourth_order_correction=0.01,
+                           #fourth_order_correction=0.01,
                            compressible=True,
                            output=macroscopic_fields)
 
