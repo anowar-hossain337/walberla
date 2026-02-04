@@ -20,9 +20,9 @@ default_boundary_conditions = {'Border': [
 DEFAULT_MESH_PATH = str("Meshes/1M_Cylinder.obj")
 
 class Scenario:
-    def __init__(self, simTime=100, uLB=0.1, velocity_SI=2.5, viscosity_SI=0.00625, Href_SI=1,
-                 boundary_conditions=None, domainScaling=(3, 1, 1), cells_per_block=(256, 64, 64), 
-                 periodic=(0, 0, 1), dx_SI=0.001, meshFile=DEFAULT_MESH_PATH, cuda_blocks=(64, 1, 1),
+    def __init__(self, simTime=100, uLB=0.1, velocity_SI=1.25, viscosity_SI=0.00625, Href_SI=1,
+                 boundary_conditions=None, domainScaling=(4, 3, 1), cells_per_block=(1600, 1200, 1), 
+                 periodic=(0, 0, 1), dx_SI=0.025, meshFile=DEFAULT_MESH_PATH, cuda_blocks=(64, 1, 1),
                  cuda_enabled_mpi=False, inner_outer_split=(1, 1, 1), vtk_write_frequency=0, 
                  vtk_output_str=str("Fluid"), vtk_flag_output_str=str("Flags"), 
                  remaining_time_logger_frequency=-1):
@@ -97,15 +97,15 @@ class Scenario:
 
 def run():
     # BC options are: NoSlip, NoSlipQBB, ObjNoSlipQBB, FreeSlip, UBB, Outflow (defined for east boundary only)
-    border_bc_dir = {'Border': [    {'direction': 'N', 'flag': 'FreeSlip'},
-                                    {'direction': 'S', 'flag': 'FreeSlip'},
+    border_bc_dir = {'Border': [    {'direction': 'N', 'flag': 'NoSlipQBB'},
+                                    {'direction': 'S', 'flag': 'NoSlipQBB'},
                                     {'direction': 'W', 'flag': 'UBB'},
                                     {'direction': 'E', 'flag': 'Outflow'},
                                 ],
                     }
 
     object_bc_dir = [  {'flag': 'ObjNoSlipQBB'},
-                       {'flag': 'NoSlip'}
+                       #{'flag': 'NoSlip'}
                     ]
     
     scenarios = wlb.ScenarioManager()
@@ -114,13 +114,13 @@ def run():
         boundary_conditions = border_bc_dir.copy()
         boundary_conditions['ObjectBC'] = object_bc
 
-        scenario = Scenario(    simTime=600,
+        scenario = Scenario(    simTime=350,
                                 uLB=0.1,
                                 boundary_conditions=boundary_conditions,
-                                cells_per_block=(1000, 500, 1),
-                                dx_SI=0.001, 
+                                cells_per_block=(1600, 1200, 1),
+                                dx_SI=0.025, 
                                 meshFile=DEFAULT_MESH_PATH,
-                                domainScaling=(6, 2, 2),
+                                domainScaling=(4, 3, 1),
                                 periodic=(0, 0, 1), 
                                 cuda_enabled_mpi=False,
                                 vtk_write_frequency=500,
