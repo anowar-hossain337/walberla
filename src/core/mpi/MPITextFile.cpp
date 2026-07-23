@@ -25,6 +25,7 @@
 #include "core/logging/Logging.h"
 #include "core/mpi/Reduce.h"
 
+#include <algorithm>
 #include <fstream>
 
 namespace walberla
@@ -83,10 +84,6 @@ void writeMPITextFile(const std::string& filename, const std::string& processLoc
       }
       else
       {
-         if (processLocalPart.size() > numeric_cast< std::string::size_type >(std::numeric_limits< int >::max()))
-            WALBERLA_ABORT("writeMPITextFile does not support more than " << std::numeric_limits< int >::max()
-                                                                          << " characters per process!");
-
          MPI_File mpiFile;
          int result = MPI_SUCCESS;
          result     = MPI_File_open(comm, const_cast< char* >(filename.c_str()), MPI_MODE_WRONLY | MPI_MODE_CREATE,
@@ -106,24 +103,24 @@ void writeMPITextFile(const std::string& filename, const std::string& processLoc
 
          MPI_File_set_size(mpiFile, filesize);
 
-         MPI_Datatype arraytype;
-         MPI_Type_contiguous(int_c(processLocalPart.size()), MPITrait< char >::type(), &arraytype);
-         MPI_Type_commit(&arraytype);
+         const size_t maxLocalSize = allReduce(processLocalPart.size(), mpi::MAX, comm);
+         const size_t maxChunkSize = numeric_cast< size_t >(std::numeric_limits< int >::max());
 
-         result = MPI_File_set_view(mpiFile, offset, MPITrait< char >::type(), arraytype, const_cast< char* >("native"),
-                                    MPI_INFO_NULL);
+         for (size_t pos = 0; pos < maxLocalSize; pos += maxChunkSize)
+         {
+            const size_t localPos = std::min(pos, processLocalPart.size());
+            const size_t remaining = processLocalPart.size() - localPos;
+            const int chunkSize = int_c(std::min(remaining, maxChunkSize));
+            const MPI_Offset chunkOffset = offset + numeric_cast< MPI_Offset >(localPos);
 
-         if (result != MPI_SUCCESS)
-            WALBERLA_ABORT("Internal MPI-IO error! MPI Error is \"" << MPIManager::instance()->getMPIErrorString(result)
-                                                                    << "\"");
+            result = MPI_File_write_at_all(mpiFile, chunkOffset, const_cast< char* >(processLocalPart.data() + localPos),
+                                           chunkSize, MPITrait< char >::type(), MPI_STATUS_IGNORE);
 
-         result = MPI_File_write_all(mpiFile, const_cast< char* >(processLocalPart.c_str()),
-                                     int_c(processLocalPart.size()), MPITrait< char >::type(), MPI_STATUS_IGNORE);
-
-         if (result != MPI_SUCCESS)
-            WALBERLA_ABORT("Error while writing to file \"" << filename << "\". MPI Error is \""
-                                                            << MPIManager::instance()->getMPIErrorString(result)
-                                                            << "\"");
+            if (result != MPI_SUCCESS)
+               WALBERLA_ABORT("Error while writing to file \"" << filename << "\". MPI Error is \""
+                                                               << MPIManager::instance()->getMPIErrorString(result)
+                                                               << "\"");
+         }
 
          result = MPI_File_close(&mpiFile);
 
@@ -131,7 +128,6 @@ void writeMPITextFile(const std::string& filename, const std::string& processLoc
             WALBERLA_ABORT("Error while closing file \"" << filename << "\". MPI Error is \""
                                                          << MPIManager::instance()->getMPIErrorString(result) << "\"");
 
-         MPI_Type_free(&arraytype);
       }
    }
 }

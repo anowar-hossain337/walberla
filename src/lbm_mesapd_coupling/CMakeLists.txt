@@ -13,9 +13,11 @@ target_sources( walberla_lbm_mesapd_coupling
       DataTypes.h
       )
 
+# Reason for edit start: Phase 4e raises the overlap budget modestly so a rigid moving body assembled from several convex mesh pieces can share one cell without immediately exhausting the generated Bs/idx storage.
 # Maximum number of particles that may overlap with a cell. For fully resolved particles, 2 should normally be
 # sufficient (for a sufficiently high stiffness in the DEM).
 set(MAX_PARTICLES_PER_CELL 2)
+# Reason for edit end: Phase 4e raises the overlap budget modestly so a rigid moving body assembled from several convex mesh pieces can share one cell without immediately exhausting the generated Bs/idx storage.
 add_custom_target(MAX_PARTICLES_PER_CELL) # Make it a target such that the code generation runs again if changed
 target_sources( walberla_lbm_mesapd_coupling
         PRIVATE

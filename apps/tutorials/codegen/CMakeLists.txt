@@ -87,33 +87,4 @@ if( WALBERLA_BUILD_WITH_CODEGEN )
         target_link_libraries( 04_LBComplexGeometryCodeGen ${TUT4_DEPENDENCIES} )
     endif()
 
-    #   Tutorial 5: ABL-style wall-bounded flow (Couette-driven) with codegen
-    waLBerla_link_files_to_builddir( "05_ABLFlow.prm" )
-
-    set(TUT5_OUT_FILES)
-    list(APPEND TUT5_OUT_FILES
-        ABLFlow_NoSlip.h ABLFlow_NoSlip.${CODEGEN_FILE_SUFFIX}
-        ABLFlow_FreeSlip.h ABLFlow_FreeSlip.${CODEGEN_FILE_SUFFIX}
-        ABLFlow_UBB.h ABLFlow_UBB.${CODEGEN_FILE_SUFFIX}
-        ABLFlowStorageSpecification.h ABLFlowStorageSpecification.${CODEGEN_FILE_SUFFIX}
-        ABLFlowSweepCollection.h ABLFlowSweepCollection.${CODEGEN_FILE_SUFFIX}
-        ABLFlowBoundaryCollection.h
-        ABLFlow_PdfSetter.h ABLFlow_PdfSetter.${CODEGEN_FILE_SUFFIX}
-        ABLFlow_MacroGetter.h ABLFlow_MacroGetter.${CODEGEN_FILE_SUFFIX}
-        ABLFlowInfoHeader.h
-    )
-
-    walberla_generate_target_from_python(
-        NAME 05_ABLFlowPython
-        FILE 05_ABLFlow.py
-        CODEGEN_CFG 05_codegen
-        OUT_FILES ${TUT5_OUT_FILES}
-    )
-
-    add_executable ( 05_ABLFlowCodeGen 05_ABLFlow.cpp )
-    target_link_libraries( 05_ABLFlowCodeGen
-        walberla::blockforest walberla::boundary walberla::core walberla::domain_decomposition
-        walberla::field walberla::geometry walberla::lbm walberla::lbm_generated walberla::stencil
-        walberla::timeloop walberla::vtk 05_ABLFlowPython )
-
 endif()

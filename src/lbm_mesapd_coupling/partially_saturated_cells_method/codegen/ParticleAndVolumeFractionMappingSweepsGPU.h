@@ -39,6 +39,7 @@
 #include "mesa_pd/common/AABBConversion.h"
 #include "mesa_pd/data/ParticleAccessorWithShape.h"
 #include "mesa_pd/data/ParticleStorage.h"
+#include "mesa_pd/data/shape/ConvexPolyhedron.h"
 #include "mesa_pd/kernel/SingleCast.h"
 
 #include <functional>
@@ -298,7 +299,7 @@ class BoxFractionMappingSweep
 {
  public:
    BoxFractionMappingSweep(const shared_ptr< StructuredBlockStorage >& blockStorage,
-                           const shared_ptr< ParticleAccessor_T >& ac, const uint_t boxUid,
+                           const shared_ptr< ParticleAccessor_T >& ac, const id_t boxUid,
                            const Vector3< real_t > boxEdgeLength,
                            ParticleAndVolumeFractionSoA_T< Weighting_T >& particleAndVolumeFractionSoA,
                            const ParticleSelector_T& mappingParticleSelector)
@@ -311,6 +312,56 @@ class BoxFractionMappingSweep
 
    void operator()(IBlock* block)
    {
+      // Reason for edit start: Phase 4a makes the box mapping sweep populate the same mapping UID and particle-position state that the shared velocity and force reduction sweeps expect.
+      size_t numMappedParticles = 0;
+      particleAndVolumeFractionSoA_.mappingUIDs.clear();
+      for (size_t idx = 0; idx < ac_->size(); ++idx)
+      {
+         if (mappingParticleSelector_(idx, *ac_))
+         {
+            numMappedParticles++;
+            particleAndVolumeFractionSoA_.mappingUIDs.push_back(ac_->getUid(idx));
+         }
+      }
+
+      if (numMappedParticles == uint_t(0)) return;
+
+      const size_t scalarArraySize = numMappedParticles * sizeof(real_t);
+
+      if (particleAndVolumeFractionSoA_.positions != nullptr)
+      {
+         WALBERLA_GPU_CHECK(gpuFree(particleAndVolumeFractionSoA_.positions));
+      }
+      real_t* positions_h = (real_t*) malloc(3 * scalarArraySize);
+
+      size_t idxMapped = 0;
+      size_t boxIdxMapped = 0;
+      size_t boxParticleIdx = ac_->getInvalidIdx();
+      bool boxParticleFound = false;
+      for (size_t idx = 0; idx < ac_->size(); ++idx)
+      {
+         if (mappingParticleSelector_(idx, *ac_))
+         {
+            for (size_t d = 0; d < 3; ++d)
+            {
+               positions_h[idxMapped * 3 + d] = ac_->getPosition(idx)[d];
+            }
+            if (ac_->getUid(idx) == boxUid_)
+            {
+               boxIdxMapped = idxMapped;
+               boxParticleIdx = idx;
+               boxParticleFound = true;
+            }
+            idxMapped++;
+         }
+      }
+      WALBERLA_CHECK(boxParticleFound, "Phase 4a box mapping requires the configured box UID to be selected for mapping.")
+
+      WALBERLA_GPU_CHECK(gpuMalloc(&(particleAndVolumeFractionSoA_.positions), 3 * scalarArraySize));
+      WALBERLA_GPU_CHECK(
+         gpuMemcpy(particleAndVolumeFractionSoA_.positions, positions_h, 3 * scalarArraySize, gpuMemcpyHostToDevice));
+      // Reason for edit end: Phase 4a makes the box mapping sweep populate the same mapping UID and particle-position state that the shared velocity and force reduction sweeps expect.
+
       auto nOverlappingParticlesField =
          block->getData< nOverlappingParticlesFieldGPU_T >(particleAndVolumeFractionSoA_.nOverlappingParticlesFieldID);
       auto BsField  = block->getData< BsFieldGPU_T >(particleAndVolumeFractionSoA_.BsFieldID);
@@ -323,38 +374,211 @@ class BoxFractionMappingSweep
       myKernel.addFieldIndexingParam(walberla::gpu::FieldIndexing< id_t >::xyz(*idxField));
       myKernel.addFieldIndexingParam(walberla::gpu::FieldIndexing< real_t >::xyz(*BField));
       myKernel.addParam(particleAndVolumeFractionSoA_.omega_);
-      const Vector3< real_t > boxPosition = ac_->getPosition(ac_->uidToIdx(boxUid_));
-      myKernel.addParam(double3{ boxPosition[0] - boxEdgeLength_[0] / real_t(2),
-                                 boxPosition[1] - boxEdgeLength_[1] / real_t(2),
-                                 boxPosition[2] - boxEdgeLength_[2] / real_t(2) });
-      myKernel.addParam(double3{ boxPosition[0] + boxEdgeLength_[0] / real_t(2),
-                                 boxPosition[1] + boxEdgeLength_[1] / real_t(2),
-                                 boxPosition[2] + boxEdgeLength_[2] / real_t(2) });
+      // Reason for edit start: Phase 4b forwards the box center and inverse rotation matrix to the GPU mapper so box occupancy is evaluated in particle body coordinates instead of with an axis-aligned world-space shortcut.
+      WALBERLA_CHECK(boxParticleIdx != ac_->getInvalidIdx(),
+                     "Phase 4b rotating box mapping requires a valid box particle index.")
+      const Vector3< real_t > boxPosition = ac_->getPosition(boxParticleIdx);
+      const Vector3< real_t > boxHalfEdgeLength =
+         Vector3< real_t >(boxEdgeLength_[0] / real_t(2), boxEdgeLength_[1] / real_t(2), boxEdgeLength_[2] / real_t(2));
+      const auto boxRotationTranspose = ac_->getRotation(boxParticleIdx).getMatrix().getTranspose();
+      myKernel.addParam(double3{ boxPosition[0], boxPosition[1], boxPosition[2] });
+      myKernel.addParam(double3{ boxHalfEdgeLength[0], boxHalfEdgeLength[1], boxHalfEdgeLength[2] });
+      myKernel.addParam(double3{ boxRotationTranspose[0], boxRotationTranspose[1], boxRotationTranspose[2] });
+      myKernel.addParam(double3{ boxRotationTranspose[3], boxRotationTranspose[4], boxRotationTranspose[5] });
+      myKernel.addParam(double3{ boxRotationTranspose[6], boxRotationTranspose[7], boxRotationTranspose[8] });
+      // Reason for edit end: Phase 4b forwards the box center and inverse rotation matrix to the GPU mapper so box occupancy is evaluated in particle body coordinates instead of with an axis-aligned world-space shortcut.
       Vector3< real_t > blockStart = block->getAABB().minCorner();
       myKernel.addParam(double3{ blockStart[0], blockStart[1], blockStart[2] });
       myKernel.addParam(block->getAABB().xSize() / real_t(nOverlappingParticlesField->xSize()));
+      myKernel.addParam(id_t(boxIdxMapped));
+      myKernel();
 
-      // Determine the index of the box among the mapped particles
+      free(positions_h);
+   }
+
+   shared_ptr< StructuredBlockStorage > blockStorage_;
+   const shared_ptr< ParticleAccessor_T > ac_;
+   const id_t boxUid_;
+   const Vector3< real_t > boxEdgeLength_;
+   ParticleAndVolumeFractionSoA_T< Weighting_T >& particleAndVolumeFractionSoA_;
+   const ParticleSelector_T& mappingParticleSelector_;
+};
+
+#ifdef WALBERLA_MESAPD_CONVEX_POLYHEDRON_AVAILABLE
+// Reason for edit start: Phase 4c adds one ConvexPolyhedron mapping sweep that mirrors the existing box sweep plumbing so a single mesh-backed body can fill the shared PSM overlap fields without disturbing the sphere or box implementations.
+template< typename ParticleAccessor_T, typename ParticleSelector_T, int Weighting_T >
+class ConvexPolyhedronFractionMappingSweep
+{
+ public:
+   ConvexPolyhedronFractionMappingSweep(const shared_ptr< StructuredBlockStorage >& blockStorage,
+                                       const shared_ptr< ParticleAccessor_T >& ac,
+                                       const id_t convexPolyhedronUid,
+                                       ParticleAndVolumeFractionSoA_T< Weighting_T >& particleAndVolumeFractionSoA,
+                                       const ParticleSelector_T& mappingParticleSelector)
+      : blockStorage_(blockStorage), ac_(ac), convexPolyhedronUid_(convexPolyhedronUid),
+        particleAndVolumeFractionSoA_(particleAndVolumeFractionSoA), mappingParticleSelector_(mappingParticleSelector)
+   {
+      static_assert(std::is_base_of_v< mesa_pd::data::IAccessor, ParticleAccessor_T >,
+                    "Provide a valid accessor as template");
+   }
+
+   void operator()(IBlock* block)
+   {
+      size_t numMappedParticles = 0;
+      particleAndVolumeFractionSoA_.mappingUIDs.clear();
+      for (size_t idx = 0; idx < ac_->size(); ++idx)
+      {
+         if (mappingParticleSelector_(idx, *ac_))
+         {
+            numMappedParticles++;
+            particleAndVolumeFractionSoA_.mappingUIDs.push_back(ac_->getUid(idx));
+         }
+      }
+
+      if (numMappedParticles == uint_t(0)) return;
+
+      const size_t scalarArraySize = numMappedParticles * sizeof(real_t);
+
+      if (particleAndVolumeFractionSoA_.positions != nullptr)
+      {
+         WALBERLA_GPU_CHECK(gpuFree(particleAndVolumeFractionSoA_.positions));
+      }
+      real_t* positions_h = (real_t*) malloc(3 * scalarArraySize);
+
       size_t idxMapped = 0;
       for (size_t idx = 0; idx < ac_->size(); ++idx)
       {
          if (mappingParticleSelector_(idx, *ac_))
          {
-            if (ac_->getUid(idx) == boxUid_) { break; }
+            for (size_t d = 0; d < 3; ++d)
+            {
+               positions_h[idxMapped * 3 + d] = ac_->getPosition(idx)[d];
+            }
             idxMapped++;
          }
       }
-      myKernel.addParam(idxMapped);
-      myKernel();
+
+      WALBERLA_GPU_CHECK(gpuMalloc(&(particleAndVolumeFractionSoA_.positions), 3 * scalarArraySize));
+      WALBERLA_GPU_CHECK(
+         gpuMemcpy(particleAndVolumeFractionSoA_.positions, positions_h, 3 * scalarArraySize, gpuMemcpyHostToDevice));
+      free(positions_h);
+
+      // Reason for edit start: Phase 4e expands the convex mapper from one configured particle UID to every selected ConvexPolyhedron particle so a rigid moving body can be assembled from multiple convex mesh pieces.
+      std::vector< std::pair< size_t, size_t > > convexPolyhedronParticles;
+      convexPolyhedronParticles.reserve(numMappedParticles);
+      size_t idxMappedConvex = 0;
+      bool configuredConvexPolyhedronFound = false;
+      for (size_t idx = 0; idx < ac_->size(); ++idx)
+      {
+         if (mappingParticleSelector_(idx, *ac_))
+         {
+            if (ac_->getShape(idx)->getShapeType() == mesa_pd::data::ConvexPolyhedron::SHAPE_TYPE)
+            {
+               convexPolyhedronParticles.emplace_back(idx, idxMappedConvex);
+               configuredConvexPolyhedronFound = configuredConvexPolyhedronFound || (ac_->getUid(idx) == convexPolyhedronUid_);
+            }
+            idxMappedConvex++;
+         }
+      }
+      WALBERLA_CHECK(!convexPolyhedronParticles.empty(),
+                     "Phase 4e convex-polyhedron mapping requires at least one selected ConvexPolyhedron particle.")
+      WALBERLA_CHECK(configuredConvexPolyhedronFound || convexPolyhedronUid_ == id_t(0),
+                     "Phase 4e convex-polyhedron mapping could not find the configured ConvexPolyhedron UID among the selected particles.")
+      // Reason for edit end: Phase 4e expands the convex mapper from one configured particle UID to every selected ConvexPolyhedron particle so a rigid moving body can be assembled from multiple convex mesh pieces.
+
+      auto nOverlappingParticlesField =
+         block->getData< nOverlappingParticlesFieldGPU_T >(particleAndVolumeFractionSoA_.nOverlappingParticlesFieldID);
+      auto BsField  = block->getData< BsFieldGPU_T >(particleAndVolumeFractionSoA_.BsFieldID);
+      auto idxField = block->getData< idxFieldGPU_T >(particleAndVolumeFractionSoA_.idxFieldID);
+      auto BField   = block->getData< BFieldGPU_T >(particleAndVolumeFractionSoA_.BFieldID);
+
+      // Reason for edit start: Phase 4e launches the convex mapper once per convex piece, clearing the overlap fields only on the first launch and normalizing them only on the last launch so all pieces contribute to one rigid-body overlap state.
+      for (size_t convexPieceIdx = size_t(0); convexPieceIdx < convexPolyhedronParticles.size(); ++convexPieceIdx)
+      {
+         const size_t convexPolyhedronParticleIdx = convexPolyhedronParticles[convexPieceIdx].first;
+         const size_t convexPolyhedronIdxMapped = convexPolyhedronParticles[convexPieceIdx].second;
+         WALBERLA_CHECK_EQUAL(ac_->getShape(convexPolyhedronParticleIdx)->getShapeType(),
+                              mesa_pd::data::ConvexPolyhedron::SHAPE_TYPE,
+                              "Phase 4e convex-polyhedron mapping requires every selected convex piece to carry a ConvexPolyhedron shape.")
+         const auto* convexPolyhedron =
+            static_cast< const mesa_pd::data::ConvexPolyhedron* >(ac_->getShape(convexPolyhedronParticleIdx));
+         const auto& convexMesh = convexPolyhedron->getMesh();
+         WALBERLA_CHECK(convexMesh.has_face_normals(),
+                        "Phase 4e convex-polyhedron mapping requires face normals on every ConvexPolyhedron mesh piece.")
+         const uint_t numFaces = uint_t(convexMesh.n_faces());
+         WALBERLA_CHECK_GREATER(numFaces, uint_t(0),
+                                "Phase 4e convex-polyhedron mapping requires every ConvexPolyhedron mesh piece to have at least one face.")
+
+         real_t* faceNormals_h = (real_t*) malloc(size_t(numFaces) * size_t(3) * sizeof(real_t));
+         real_t* facePoints_h  = (real_t*) malloc(size_t(numFaces) * size_t(3) * sizeof(real_t));
+         uint_t faceIdx = uint_t(0);
+         for (const auto faceHandle : convexMesh.faces())
+         {
+            const auto normal = convexMesh.normal(faceHandle);
+            const auto vertexHandle = convexMesh.to_vertex_handle(convexMesh.halfedge_handle(faceHandle));
+            const auto point = convexMesh.point(vertexHandle);
+            for (uint_t d = uint_t(0); d < uint_t(3); ++d)
+            {
+               faceNormals_h[size_t(faceIdx) * size_t(3) + size_t(d)] = normal[int_c(d)];
+               facePoints_h[size_t(faceIdx) * size_t(3) + size_t(d)]  = point[int_c(d)];
+            }
+            faceIdx++;
+         }
+
+         real_t* faceNormals = nullptr;
+         WALBERLA_GPU_CHECK(gpuMalloc(&faceNormals, size_t(numFaces) * size_t(3) * sizeof(real_t)));
+         WALBERLA_GPU_CHECK(gpuMemcpy(faceNormals, faceNormals_h, size_t(numFaces) * size_t(3) * sizeof(real_t),
+                                      gpuMemcpyHostToDevice));
+         real_t* facePoints = nullptr;
+         WALBERLA_GPU_CHECK(gpuMalloc(&facePoints, size_t(numFaces) * size_t(3) * sizeof(real_t)));
+         WALBERLA_GPU_CHECK(gpuMemcpy(facePoints, facePoints_h, size_t(numFaces) * size_t(3) * sizeof(real_t),
+                                      gpuMemcpyHostToDevice));
+         free(faceNormals_h);
+         free(facePoints_h);
+
+         auto myKernel = walberla::gpu::make_kernel(&(convexPolyhedronMapping< Weighting_T >) );
+         myKernel.addFieldIndexingParam(walberla::gpu::FieldIndexing< uint_t >::xyz(*nOverlappingParticlesField));
+         myKernel.addFieldIndexingParam(walberla::gpu::FieldIndexing< real_t >::xyz(*BsField));
+         myKernel.addFieldIndexingParam(walberla::gpu::FieldIndexing< id_t >::xyz(*idxField));
+         myKernel.addFieldIndexingParam(walberla::gpu::FieldIndexing< real_t >::xyz(*BField));
+         myKernel.addParam(particleAndVolumeFractionSoA_.omega_);
+
+         const Vector3< real_t > convexPolyhedronPosition = ac_->getPosition(convexPolyhedronParticleIdx);
+         const auto convexPolyhedronRotationTranspose =
+            ac_->getRotation(convexPolyhedronParticleIdx).getMatrix().getTranspose();
+         myKernel.addParam(double3{ convexPolyhedronPosition[0], convexPolyhedronPosition[1], convexPolyhedronPosition[2] });
+         myKernel.addParam(double3{ convexPolyhedronRotationTranspose[0], convexPolyhedronRotationTranspose[1],
+                                    convexPolyhedronRotationTranspose[2] });
+         myKernel.addParam(double3{ convexPolyhedronRotationTranspose[3], convexPolyhedronRotationTranspose[4],
+                                    convexPolyhedronRotationTranspose[5] });
+         myKernel.addParam(double3{ convexPolyhedronRotationTranspose[6], convexPolyhedronRotationTranspose[7],
+                                    convexPolyhedronRotationTranspose[8] });
+         myKernel.addParam(faceNormals);
+         myKernel.addParam(facePoints);
+         myKernel.addParam(numFaces);
+         myKernel.addParam(convexPolyhedron->getBoundingSphereRadius());
+         const Vector3< real_t > blockStart = block->getAABB().minCorner();
+         myKernel.addParam(double3{ blockStart[0], blockStart[1], blockStart[2] });
+         myKernel.addParam(block->getAABB().xSize() / real_t(nOverlappingParticlesField->xSize()));
+         myKernel.addParam(id_t(convexPolyhedronIdxMapped));
+         myKernel.addParam(convexPieceIdx == size_t(0));
+         myKernel.addParam(convexPieceIdx + size_t(1) == convexPolyhedronParticles.size());
+         myKernel();
+         WALBERLA_GPU_CHECK(gpuDeviceSynchronize());
+         WALBERLA_GPU_CHECK(gpuFree(faceNormals));
+         WALBERLA_GPU_CHECK(gpuFree(facePoints));
+      }
+      // Reason for edit end: Phase 4e launches the convex mapper once per convex piece, clearing the overlap fields only on the first launch and normalizing them only on the last launch so all pieces contribute to one rigid-body overlap state.
    }
 
    shared_ptr< StructuredBlockStorage > blockStorage_;
    const shared_ptr< ParticleAccessor_T > ac_;
-   const uint_t boxUid_;
-   const Vector3< real_t > boxEdgeLength_;
+   const id_t convexPolyhedronUid_;
    ParticleAndVolumeFractionSoA_T< Weighting_T >& particleAndVolumeFractionSoA_;
    const ParticleSelector_T& mappingParticleSelector_;
 };
+// Reason for edit end: Phase 4c adds one ConvexPolyhedron mapping sweep that mirrors the existing box sweep plumbing so a single mesh-backed body can fill the shared PSM overlap fields without disturbing the sphere or box implementations.
+#endif
 
 } // namespace gpu
 } // namespace psm
